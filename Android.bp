@@ -63,6 +63,8 @@ cc_binary {
     vendor: true,
     relative_install_path: "hw",
     srcs: [
+        "src/data.cc",
+        "src/data_call.c",
         "src/qmi_glue.c",
         "src/radio.cc",
     ],

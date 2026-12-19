@@ -10,7 +10,7 @@
 #include <aidl/android/hardware/radio/RadioAccessFamily.h>
 
 #include "gen/config_base.h"
-#include "gen/data_base.h"
+#include "data.h"
 #include "gen/messaging_base.h"
 #include "gen/modem_base.h"
 #include "gen/network_base.h"
@@ -570,7 +570,7 @@ int main() {
     auto mdm = ndk::SharedRefBase::make<RadioModem>();
     gSim = ndk::SharedRefBase::make<RadioSim>();
     gNetwork = ndk::SharedRefBase::make<RadioNetwork>();
-    auto data = ndk::SharedRefBase::make<RadioDataBase>();
+    auto data = ndk::SharedRefBase::make<RadioData>();
     gMessaging = ndk::SharedRefBase::make<RadioMessaging>();
     auto voice = ndk::SharedRefBase::make<RadioVoiceBase>();
 
