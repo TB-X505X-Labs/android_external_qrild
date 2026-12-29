@@ -360,6 +360,7 @@ class RadioNetwork : public RadioNetworkBase {
   public:
     void servingChanged() {
         if (mInd) mInd->networkStateChanged(RadioIndicationType::UNSOLICITED);
+        signalChanged();
     }
     void signalChanged() {
         glue_signal s;
@@ -445,6 +446,7 @@ class RadioNetwork : public RadioNetworkBase {
             int32_t in_serial,
             const std::vector<network::SignalThresholdInfo>& in_signalThresholdInfos) override {
         if (mResp) mResp->setSignalStrengthReportingCriteriaResponse(rspInfo(in_serial));
+        signalChanged();
         return ::ndk::ScopedAStatus::ok();
     }
     ::ndk::ScopedAStatus getUsageSetting(int32_t in_serial) override {
