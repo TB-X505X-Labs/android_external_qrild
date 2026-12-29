@@ -79,16 +79,16 @@ int libqril_get_modem_info(struct libqril_modem_info *info)
 	if (rc)
 		return rc;
 
-	memcpy(info->revision, rev_resp.revision, rev_resp.revision_len);
+	memcpy(info->revision, rev_resp.revision, strnlen(rev_resp.revision, sizeof(rev_resp.revision)));
 
 	rc = libqril_send_basic_request_sync(QMI_SERVICE_DMS, QMI_DMS_GET_IDS, &ids_resp.hdr);
 	if (rc)
 		return rc;
 
-	memcpy(info->esn, ids_resp.esn, ids_resp.esn_len);
-	memcpy(info->imei, ids_resp.imei, ids_resp.imei_len);
-	memcpy(info->imei_ver, ids_resp.imei_ver, ids_resp.imei_ver_len);
-	memcpy(info->meid, ids_resp.meid, ids_resp.meid_len);
+	memcpy(info->esn, ids_resp.esn, strnlen(ids_resp.esn, sizeof(ids_resp.esn)));
+	memcpy(info->imei, ids_resp.imei, strnlen(ids_resp.imei, sizeof(ids_resp.imei)));
+	memcpy(info->imei_ver, ids_resp.imei_ver, strnlen(ids_resp.imei_ver, sizeof(ids_resp.imei_ver)));
+	memcpy(info->meid, ids_resp.meid, strnlen(ids_resp.meid, sizeof(ids_resp.meid)));
 
 	return 0;
 }
