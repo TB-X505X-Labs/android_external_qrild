@@ -19,6 +19,7 @@
 
 #define QMI_WDS 1
 #define QMI_WDA 26
+#define QMI_DPM 47
 
 #define WDS_START_NETWORK 0x0020
 #define WDS_STOP_NETWORK 0x0021
@@ -26,10 +27,14 @@
 #define WDS_GET_CURRENT_SETTINGS 0x002d
 #define WDS_SET_IP_FAMILY 0x004d
 #define WDS_BIND_DATA_PORT 0x0089
+#define WDS_BIND_MUX_DATA_PORT 0x00a2
 #define WDA_SET_DATA_FORMAT 0x0020
+#define DPM_OPEN_PORT 0x0020
 
 #define SIO_PORT_A2_MUX_RMNET0 0x0e04
 #define EP_TYPE_BAM_DMUX 5
+#define WDS_CLIENT_TYPE_TETHERED 0
+#define WDS_CLIENT_TYPE_EMBEDDED 1
 
 #define QMI_REQUEST 0
 #define QMI_RESPONSE 2
@@ -207,19 +212,40 @@ static int link_set(int channel, bool up)
     return rc;
 }
 
+static void open_data_port(void)
+{
+    static bool done;
+    struct data_family dpm = {.sock = -1};
+    struct msg req, resp;
+    uint8_t hw[17] = {1, EP_TYPE_BAM_DMUX, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    int rc;
+
+    if (done || family_open(&dpm, QMI_DPM))
+        return;
+    msg_init(&req, DPM_OPEN_PORT);
+    msg_add(&req, 0x11, hw, sizeof(hw));
+    rc = transact(&dpm, &req, &resp, 5000);
+    LOG("dpm open port (BAM_DMUX): %d", rc);
+    done = !rc;
+    family_close(&dpm);
+}
+
 static void set_data_format(void)
 {
     static bool done;
     struct data_family wda = {.sock = -1};
     struct msg req, resp;
+    uint8_t ep[8] = {EP_TYPE_BAM_DMUX, 0, 0, 0, 0, 0, 0, 0};
     int rc;
 
+    open_data_port();
     if (done || family_open(&wda, QMI_WDA))
         return;
     msg_init(&req, WDA_SET_DATA_FORMAT);
     msg_add32(&req, 0x11, 2);
     msg_add32(&req, 0x12, 0);
     msg_add32(&req, 0x13, 0);
+    msg_add(&req, 0x17, ep, sizeof(ep));
     rc = transact(&wda, &req, &resp, 5000);
     LOG("set raw-ip data format: %d", rc);
     done = !rc;
@@ -291,14 +317,24 @@ static int family_start(struct data_family *f, int channel, const struct data_re
     if (rc)
         return rc;
 
-    msg_init(&req, WDS_BIND_DATA_PORT);
-    put16(port, SIO_PORT_A2_MUX_RMNET0 + channel);
-    msg_add(&req, 0x01, port, 2);
+    uint8_t ep[8] = {EP_TYPE_BAM_DMUX, 0, 0, 0, 0, 0, 0, 0};
+
+    msg_init(&req, WDS_BIND_MUX_DATA_PORT);
+    msg_add(&req, 0x10, ep, sizeof(ep));
+    msg_add8(&req, 0x11, channel);
+    msg_add32(&req, 0x13, WDS_CLIENT_TYPE_EMBEDDED);
     rc = transact(f, &req, &resp, 5000);
     if (rc) {
-        LOG("bind data port %d: %d", channel, rc);
-        if (channel)
-            goto fail;
+        LOG("bind mux data port %d: %d", channel, rc);
+        msg_init(&req, WDS_BIND_DATA_PORT);
+        put16(port, SIO_PORT_A2_MUX_RMNET0 + channel);
+        msg_add(&req, 0x01, port, 2);
+        rc = transact(f, &req, &resp, 5000);
+        if (rc) {
+            LOG("bind data port %d: %d", channel, rc);
+            if (channel)
+                goto fail;
+        }
     }
 
     msg_init(&req, WDS_SET_IP_FAMILY);
