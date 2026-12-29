@@ -46,6 +46,17 @@ static void copy_str(char *dst, int len, const char *src, uint32_t src_len)
 	dst[n] = '\0';
 }
 
+/* qmi_decode_string_elem() NUL-terminates QMI_STRING without setting *_len. */
+static void copy_cstr(char *dst, int len, const char *src, size_t max_src)
+{
+	size_t n = strnlen(src, max_src);
+
+	if (n > (size_t)(len - 1))
+		n = (size_t)(len - 1);
+	memcpy(dst, src, n);
+	dst[n] = '\0';
+}
+
 static void on_indication(void *data, enum qmi_service service, struct qmi_header *hdr,
 			  size_t len)
 {
@@ -188,10 +199,11 @@ int glue_get_ids(char *imei, char *imeisv, int len)
 	struct dms_get_ids_resp *resp = DMS_GET_IDS_RESP_NEW;
 	int rc;
 
+	memset((char *)resp + sizeof(resp->hdr), 0, sizeof(*resp) - sizeof(resp->hdr));
 	rc = libqril_send_basic_request_sync(QMI_SERVICE_DMS, QMI_DMS_GET_IDS, &resp->hdr);
 	if (!rc) {
-		copy_str(imei, len, resp->imei, resp->imei_len);
-		copy_str(imeisv, len, resp->imei_ver, resp->imei_ver_len);
+		copy_cstr(imei, len, resp->imei, sizeof(resp->imei));
+		copy_cstr(imeisv, len, resp->imei_ver, sizeof(resp->imei_ver));
 	}
 	free(resp);
 	return rc;
@@ -202,9 +214,10 @@ int glue_get_revision(char *rev, int len)
 	struct dms_get_revision_resp *resp = DMS_GET_REVISION_RESP_NEW;
 	int rc;
 
+	memset((char *)resp + sizeof(resp->hdr), 0, sizeof(*resp) - sizeof(resp->hdr));
 	rc = libqril_send_basic_request_sync(QMI_SERVICE_DMS, QMI_DMS_GET_REVISION, &resp->hdr);
 	if (!rc)
-		copy_str(rev, len, resp->revision, resp->revision_len);
+		copy_cstr(rev, len, resp->revision, sizeof(resp->revision));
 	free(resp);
 	return rc;
 }
@@ -214,9 +227,10 @@ int glue_get_imsi(char *imsi, int len)
 	struct dms_uim_get_imsi *resp = DMS_UIM_GET_IMSI_NEW;
 	int rc;
 
+	memset((char *)resp + sizeof(resp->hdr), 0, sizeof(*resp) - sizeof(resp->hdr));
 	rc = libqril_send_basic_request_sync(QMI_SERVICE_DMS, QMI_DMS_UIM_GET_IMSI, &resp->hdr);
 	if (!rc)
-		copy_str(imsi, len, resp->imsi, resp->imsi_len);
+		copy_cstr(imsi, len, resp->imsi, sizeof(resp->imsi));
 	free(resp);
 	return rc;
 }
@@ -258,9 +272,10 @@ int glue_get_msisdn(char *msisdn, int len)
 	struct dms_get_msisdn *resp = DMS_GET_MSISDN_NEW;
 	int rc;
 
+	memset((char *)resp + sizeof(resp->hdr), 0, sizeof(*resp) - sizeof(resp->hdr));
 	rc = libqril_send_basic_request_sync(QMI_SERVICE_DMS, QMI_DMS_GET_MSISDN, &resp->hdr);
 	if (!rc)
-		copy_str(msisdn, len, resp->msisdn, resp->msisdn_len);
+		copy_cstr(msisdn, len, resp->msisdn, sizeof(resp->msisdn));
 	free(resp);
 	return rc;
 }
