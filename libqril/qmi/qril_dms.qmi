@@ -24,6 +24,7 @@ request get_revision_req {
 } = 0x0023;
 
 response get_revision_resp {
+	required qmi_response_type_v01 res = 0x02;
 	required string revision = 0x01;
 } = 0x0023;
 

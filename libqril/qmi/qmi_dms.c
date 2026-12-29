@@ -8,6 +8,14 @@ struct qmi_elem_info dms_get_revision_req_ei[] = {
 
 struct qmi_elem_info dms_get_revision_resp_ei[] = {
 	{
+		.data_type = QMI_STRUCT,
+		.elem_len = 1,
+		.elem_size = sizeof(struct qmi_response_type_v01),
+		.tlv_type = 2,
+		.offset = offsetof(struct dms_get_revision_resp, res),
+		.ei_array = qmi_response_type_v01_ei,
+	},
+	{
 		.data_type = QMI_STRING,
 		.elem_len = 256,
 		.elem_size = sizeof(char),

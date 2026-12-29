@@ -45,6 +45,7 @@ struct dms_get_revision_req { // 0x0023
 
 struct dms_get_revision_resp { // 0x0023
 	struct qmi_message_header hdr;
+	struct qmi_response_type_v01 res;  // 0x02
 	uint32_t revision_len;
 	char revision[256]; // 0x01
 };
