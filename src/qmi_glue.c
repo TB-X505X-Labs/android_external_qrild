@@ -222,17 +222,65 @@ int glue_get_revision(char *rev, int len)
 	return rc;
 }
 
+static int glue_get_imsi_uim(char *imsi, int len)
+{
+	static const char digits[] = "0123456789";
+	struct uim_read_transparent_req *req = UIM_READ_TRANSPARENT_REQ_NEW;
+	struct uim_read_transparent_resp *resp = UIM_READ_TRANSPARENT_RESP_NEW;
+	int rc, i, n = 0, byte_len;
+
+	imsi[0] = '\0';
+	memset((char *)req + sizeof(req->hdr), 0, sizeof(*req) - sizeof(req->hdr));
+	/* Primary GW provisioning session, MF(3F00)/ADF(7FFF)/EF_IMSI(6F07). */
+	req->session.type = 0;
+	req->file.file_id = 0x6f07;
+	req->file.path_len = 4;
+	req->file.path[0] = 0x00;
+	req->file.path[1] = 0x3f;
+	req->file.path[2] = 0xff;
+	req->file.path[3] = 0x7f;
+
+	rc = libqril_send_message_sync(&req->hdr, &resp->hdr);
+	if (!rc && resp->read_result_valid && resp->read_result_len >= 2) {
+		byte_len = resp->read_result[0];
+		if (byte_len > (int)resp->read_result_len - 1)
+			byte_len = (int)resp->read_result_len - 1;
+		if (byte_len >= 1) {
+			uint8_t first = resp->read_result[1] >> 4;
+
+			if (first < 10 && n < len - 1)
+				imsi[n++] = digits[first];
+			for (i = 2; i <= byte_len && n < len - 1; i++) {
+				uint8_t lo = resp->read_result[i] & 0xf;
+				uint8_t hi = resp->read_result[i] >> 4;
+
+				if (lo < 10 && n < len - 1)
+					imsi[n++] = digits[lo];
+				if (hi < 10 && n < len - 1)
+					imsi[n++] = digits[hi];
+			}
+			imsi[n] = '\0';
+		}
+	}
+	free(req);
+	free(resp);
+	return (!rc && imsi[0]) ? 0 : (rc ? rc : -ENODEV);
+}
+
 int glue_get_imsi(char *imsi, int len)
 {
 	struct dms_uim_get_imsi *resp = DMS_UIM_GET_IMSI_NEW;
 	int rc;
 
+	imsi[0] = '\0';
 	memset((char *)resp + sizeof(resp->hdr), 0, sizeof(*resp) - sizeof(resp->hdr));
 	rc = libqril_send_basic_request_sync(QMI_SERVICE_DMS, QMI_DMS_UIM_GET_IMSI, &resp->hdr);
 	if (!rc)
 		copy_cstr(imsi, len, resp->imsi, sizeof(resp->imsi));
 	free(resp);
-	return rc;
+	if (rc || !imsi[0])
+		return glue_get_imsi_uim(imsi, len);
+	return 0;
 }
 
 int glue_get_iccid(char *iccid, int len)
