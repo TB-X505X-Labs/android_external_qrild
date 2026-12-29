@@ -216,8 +216,18 @@ int glue_get_revision(char *rev, int len)
 
 	memset((char *)resp + sizeof(resp->hdr), 0, sizeof(*resp) - sizeof(resp->hdr));
 	rc = libqril_send_basic_request_sync(QMI_SERVICE_DMS, QMI_DMS_GET_REVISION, &resp->hdr);
-	if (!rc)
-		copy_cstr(rev, len, resp->revision, sizeof(resp->revision));
+	if (!rc) {
+		char *p = resp->revision;
+		char *end;
+
+		copy_cstr(rev, len, p, sizeof(resp->revision));
+		/* Match stock RIL so Android's 45-char gsm.version.baseband cap keeps the start. */
+		if (!strncmp(rev, "MPSS.", 5))
+			memmove(rev, rev + 5, strlen(rev + 5) + 1);
+		end = strstr(rev, "  ");
+		if (end)
+			*end = '\0';
+	}
 	free(resp);
 	return rc;
 }
