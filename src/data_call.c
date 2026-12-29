@@ -274,7 +274,35 @@ static void format_addr(char *dst, size_t len, int af, const uint8_t *tlv, int p
         snprintf(dst, len, "%s", text);
 }
 
-static int get_settings(struct data_family *f, bool v6)
+static int set_ipv4(int channel, uint32_t address, uint32_t mask)
+{
+    struct ifreq ifr = {0};
+    struct sockaddr_in *sin = (struct sockaddr_in *)&ifr.ifr_addr;
+    int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    int rc = 0;
+
+    if (fd < 0)
+        return -errno;
+    snprintf(ifr.ifr_name, IFNAMSIZ, "wwan%d", channel);
+    sin->sin_family = AF_INET;
+    sin->sin_addr.s_addr = htonl(address);
+    if (ioctl(fd, SIOCSIFADDR, &ifr)) {
+        rc = -errno;
+    } else if (address) {
+        sin->sin_addr.s_addr = htonl(mask);
+        if (ioctl(fd, SIOCSIFNETMASK, &ifr)) {
+            rc = -errno;
+            sin->sin_addr.s_addr = INADDR_ANY;
+            ioctl(fd, SIOCSIFADDR, &ifr);
+        }
+    }
+    close(fd);
+    if (rc)
+        LOG("wwan%d IPv4 configuration failed: %s", channel, strerror(-rc));
+    return rc;
+}
+
+static int get_settings(struct data_family *f, bool v6, int channel)
 {
     struct msg req, resp;
     const uint8_t *p;
@@ -294,9 +322,16 @@ static int get_settings(struct data_family *f, bool v6)
         format_addr(f->dns[0], sizeof(f->dns[0]), AF_INET6, msg_find(&resp, 0x27, 16), -1);
         format_addr(f->dns[1], sizeof(f->dns[1]), AF_INET6, msg_find(&resp, 0x28, 16), -1);
     } else {
-        p = msg_find(&resp, 0x21, 4);
-        format_addr(f->address, sizeof(f->address), AF_INET, msg_find(&resp, 0x1e, 4),
-                    p ? __builtin_popcount(get32(p)) : 32);
+        const uint8_t *address = msg_find(&resp, 0x1e, 4);
+        const uint8_t *netmask = msg_find(&resp, 0x21, 4);
+        uint32_t mask = netmask ? get32(netmask) : UINT32_MAX;
+
+        if (!address || !get32(address))
+            return -ENODATA;
+        rc = set_ipv4(channel, get32(address), mask);
+        if (rc)
+            return rc;
+        format_addr(f->address, sizeof(f->address), AF_INET, address, __builtin_popcount(mask));
         format_addr(f->gateway, sizeof(f->gateway), AF_INET, msg_find(&resp, 0x20, 4), -1);
         format_addr(f->dns[0], sizeof(f->dns[0]), AF_INET, msg_find(&resp, 0x15, 4), -1);
         format_addr(f->dns[1], sizeof(f->dns[1]), AF_INET, msg_find(&resp, 0x16, 4), -1);
@@ -365,7 +400,7 @@ static int family_start(struct data_family *f, int channel, const struct data_re
     }
     f->handle = get32(p);
 
-    rc = get_settings(f, v6);
+    rc = get_settings(f, v6, channel);
     if (rc) {
         LOG("get IPv%d settings: %d", v6 ? 6 : 4, rc);
         goto fail;
@@ -403,7 +438,9 @@ int data_call_start(struct data_call *call, const struct data_request *req, int 
 
     *end_reason = 0;
     set_data_format();
-    link_set(call->channel, true);
+    int rc = link_set(call->channel, true);
+    if (rc)
+        return rc;
     if (req->ipv4)
         rc4 = family_start(&call->v4, call->channel, req, false, end_reason);
     if (req->ipv6)
@@ -417,6 +454,8 @@ int data_call_start(struct data_call *call, const struct data_request *req, int 
 
 void data_call_stop(struct data_call *call)
 {
+    if (call->v4.sock >= 0)
+        set_ipv4(call->channel, 0, 0);
     family_stop(&call->v4);
     family_stop(&call->v6);
     link_set(call->channel, false);
@@ -454,6 +493,8 @@ bool data_call_poll(struct data_call *call)
 
     if (!dropped4 && !dropped6)
         return false;
+    if (dropped4)
+        set_ipv4(call->channel, 0, 0);
     if (call->v4.sock < 0 && call->v6.sock < 0) {
         link_set(call->channel, false);
         call->active = false;
